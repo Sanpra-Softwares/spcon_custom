@@ -85,7 +85,7 @@ def get_dashboard_data(filters=None):
 	approval_rows = get_crm_approval_rows(filters)
 
 	status_counts = {}
-	creator_counts = get_creator_counts(rows) if has_team_tab_access() else []
+	creator_counts = get_team_counts(filters) if has_team_tab_access() else []
 	summary = {
 		"total_leads": len(rows),
 		"open_leads": 0,
@@ -676,6 +676,23 @@ def get_forecast_conditions(filters, date_field):
 	return " AND " + " AND ".join(conditions), values
 
 
+def get_team_counts(filters):
+	filters = frappe._dict(filters or {})
+	# Team totals must include every matching lead, beyond the display limit.
+	conditions, values = get_conditions(filters)
+	rows = frappe.db.sql(
+		f"""
+		SELECT owner, custom_handover_to_project_lead, status
+		FROM `tabLead`
+		WHERE docstatus < 2
+			{conditions}
+		""",
+		values,
+		as_dict=True,
+	)
+	return get_creator_counts(rows)
+
+
 def get_creator_counts(rows):
 	statuses = get_lead_status_options()
 	users = get_team_users(rows)
@@ -688,13 +705,8 @@ def get_creator_counts(rows):
 		}
 		for user in users
 	}
-	handover_user_by_sales_person = get_handover_user_map(rows)
-
 	for row in rows:
-		if row.custom_handover_to_project_lead:
-			user = handover_user_by_sales_person.get(row.custom_handover_to_project_lead)
-		else:
-			user = row.owner
+		user = row.owner
 
 		if user not in counts:
 			continue
