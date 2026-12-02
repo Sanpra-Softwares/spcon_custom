@@ -188,11 +188,15 @@ def get_data(filters):
 			pr.supplier
 		FROM 
 			`tabLanded Cost Item` lci
+		INNER JOIN
+			`tabLanded Cost Voucher` lcv
+			ON lci.parent = lcv.name
 		LEFT JOIN 
 			`tabPurchase Receipt` pr 
 			ON lci.receipt_document = pr.name
 		WHERE 
-			pr.docstatus = 1
+			lcv.docstatus = 1
+			AND pr.docstatus = 1
 			{conditions}
 	""", as_dict=True)
 
