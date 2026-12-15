@@ -423,23 +423,128 @@ def set_title_field(doc,method=None):
 
 
 #*************************************************************************************************************************
+
 def update_project_lead_todo(doc, method=None):
-    sales_person = doc.custom_handover_to_project_lead
+    new_sales_person = doc.get("custom_handover_to_project_lead")
 
-    if not sales_person:
+    old_doc = doc.get_doc_before_save()
+    old_sales_person = old_doc.get("custom_handover_to_project_lead") if old_doc else None
+
+    # Handover बदलला नसेल तर काही करू नका
+    if old_sales_person == new_sales_person:
         return
 
-    # Only when Sales Person changes
-    if not doc.is_new() and not doc.has_value_changed("custom_handover_to_project_lead"):
+    def get_user_from_sales_person(sales_person):
+        if not sales_person:
+            return None
+
+        employee = frappe.db.get_value(
+            "Sales Person",
+            sales_person,
+            "employee"
+        )
+
+        if not employee:
+            frappe.throw(
+                f"Please map an Employee for Sales Person: {sales_person}"
+            )
+
+        user = frappe.db.get_value(
+            "Employee",
+            employee,
+            "user_id"
+        )
+
+        if not user:
+            frappe.throw(
+                f"Please map a User ID for Employee: {employee}"
+            )
+
+        return user
+
+    old_user = get_user_from_sales_person(old_sales_person)
+    new_user = get_user_from_sales_person(new_sales_person)
+
+    # फक्त आधीच्या Handover मुळे तयार केलेला ToDo delete करा.
+    # Team मधील इतर ToDos delete करू नका.
+    if old_user and old_user != new_user:
+        frappe.db.delete("ToDo", {
+            "reference_type": "Lead",
+            "reference_name": doc.name,
+            "allocated_to": old_user,
+            "description": ["in", [
+                f"Lead Handover: {doc.name}",
+                doc.name,
+            ]],
+        })
+
+    if not new_sales_person or not new_user:
         return
 
-    # Delete old ToDo
-    frappe.db.delete("ToDo", {
+    frappe.share.add_docshare(
+        "Lead",
+        doc.name,
+        user=new_user,
+        read=1,
+        write=1,
+        flags={"ignore_share_permission": True},
+    )
+
+    handover_description = f"Lead Handover: {doc.name}"
+
+    # Duplicate Handover ToDo तयार होऊ देऊ नका.
+    if not frappe.db.exists("ToDo", {
         "reference_type": "Lead",
-        "reference_name": doc.name
-    })
+        "reference_name": doc.name,
+        "allocated_to": new_user,
+        "description": handover_description,
+        "status": ["!=", "Cancelled"],
+    }):
+        frappe.get_doc({
+            "doctype": "ToDo",
+            "allocated_to": new_user,
+            "reference_type": "Lead",
+            "reference_name": doc.name,
+            "description": handover_description,
+            "assigned_by": frappe.session.user,
+        }).insert(ignore_permissions=True)
 
-    # Get Employee from Sales Person
+    
+    
+    
+    
+
+
+
+# ============================================================
+# LEAD INCENTIVE SALES
+# ============================================================
+
+
+def get_incentive_sales_person(user):
+    if not user:
+        return None
+
+    employee = frappe.db.get_value(
+        "Employee",
+        {"user_id": user},
+        "name"
+    )
+
+    if not employee:
+        return None
+
+    return frappe.db.get_value(
+        "Sales Person",
+        {"employee": employee},
+        "name"
+    )
+
+
+def get_incentive_user_from_sales_person(sales_person):
+    if not sales_person:
+        return None
+
     employee = frappe.db.get_value(
         "Sales Person",
         sales_person,
@@ -447,35 +552,309 @@ def update_project_lead_todo(doc, method=None):
     )
 
     if not employee:
-        frappe.throw(
-            f"Please map an Employee for Sales Person: {sales_person}"
-        )
+        return None
 
-    # Get User ID from Employee
-    user = frappe.db.get_value(
+    return frappe.db.get_value(
         "Employee",
         employee,
         "user_id"
     )
 
-    if not user:
-        return
 
-    frappe.share.add_docshare(
-        "Lead",
-        doc.name,
-        user=user,
-        read=1,
-        write=1,
-        flags={"ignore_share_permission": True},
+def get_incentive_weightages(count, has_creator=True):
+    if count <= 0:
+        return []
+
+    if count == 1:
+        return [100.0]
+
+    # Creator नसेल तर Team Members मध्ये समान वाटप
+    if not has_creator:
+        each = round(100.0 / count, 2)
+        values = [each] * count
+        values[-1] = round(100.0 - sum(values[:-1]), 2)
+        return values
+
+    if count == 2:
+        return [75.0, 25.0]
+
+    if count == 3:
+        return [50.0, 25.0, 25.0]
+
+    remaining = 50.0 / (count - 1)
+
+    values = [50.0] + [
+        round(remaining, 2)
+        for _ in range(count - 1)
+    ]
+
+    values[-1] = round(
+        100.0 - sum(values[:-1]),
+        2
     )
 
-    # Create new ToDo
-    frappe.get_doc({
-        "doctype": "ToDo",
-        "allocated_to": user,
-        "reference_type": "Lead",
-        "reference_name": doc.name,
-        "description":  doc.name,
-        "assigned_by": frappe.session.user
-    }).insert(ignore_permissions=True)
+    return values
+
+
+def sync_lead_incentive_sales(lead_name):
+
+    if not lead_name or not frappe.db.exists("Lead", lead_name):
+        return
+
+    lead = frappe.get_doc("Lead", lead_name)
+
+    # --------------------------------------------------------
+    # 1. Lead Creator आणि Handover Sales Person
+    # --------------------------------------------------------
+
+    handover_sales_person = lead.get(
+        "custom_handover_to_project_lead"
+    )
+
+    lead_creator_sales_person = get_incentive_sales_person(
+        lead.owner
+    )
+
+    sales_persons = []
+    added_sales_persons = []
+
+    # Creator Row
+    if lead_creator_sales_person:
+
+        sales_persons.append({
+            "sales_person": lead_creator_sales_person,
+            "check_pgyo": 1,
+        })
+
+        added_sales_persons.append(
+            lead_creator_sales_person
+        )
+
+    # Handover Row
+    if (
+        handover_sales_person
+        and handover_sales_person not in added_sales_persons
+    ):
+
+        sales_persons.append({
+            "sales_person": handover_sales_person,
+            "check_pgyo": 1,
+        })
+
+        added_sales_persons.append(
+            handover_sales_person
+        )
+
+    # --------------------------------------------------------
+    # 2. Team Assigned Users
+    # --------------------------------------------------------
+
+    assigned_users = frappe.get_all(
+        "ToDo",
+        filters={
+            "reference_type": "Lead",
+            "reference_name": lead_name,
+            "status": ["!=", "Cancelled"],
+        },
+        pluck="allocated_to",
+    )
+
+    assigned_users = list(dict.fromkeys(
+        user for user in assigned_users if user
+    ))
+
+    for user in assigned_users:
+
+        sales_person = get_incentive_sales_person(user)
+
+        if not sales_person:
+            continue
+
+        if sales_person in added_sales_persons:
+            continue
+
+        sales_persons.append({
+            "sales_person": sales_person,
+            "check_pgyo": 0,
+        })
+
+        added_sales_persons.append(
+            sales_person
+        )
+
+    # --------------------------------------------------------
+    # 3. Weightage Calculation
+    # --------------------------------------------------------
+
+    new_rows = []
+
+    if handover_sales_person:
+
+        # Handover व्यक्तीची Row तपासा
+        handover_exists = any(
+            row["sales_person"] == handover_sales_person
+            for row in sales_persons
+        )
+
+        if not handover_exists:
+            return
+
+        # Handover व्यक्तीला निश्चित 50%
+        handover_weightage = 50.0
+
+        # Handover सोडून बाकी सर्व व्यक्ती
+        # Creator + Team Members
+        other_rows = [
+            row for row in sales_persons
+            if row["sales_person"] != handover_sales_person
+        ]
+
+        remaining_weightage = 50.0
+
+        other_weightages = []
+
+        if other_rows:
+
+            each_weightage = round(
+                remaining_weightage / len(other_rows),
+                2
+            )
+
+            other_weightages = [
+                each_weightage
+                for _ in other_rows
+            ]
+
+            # Rounding Adjustment
+            other_weightages[-1] = round(
+                remaining_weightage - sum(other_weightages[:-1]),
+                2
+            )
+
+        # Weightage Map
+        weightage_map = {
+            handover_sales_person: handover_weightage
+        }
+
+        for index, row in enumerate(other_rows):
+
+            weightage_map[row["sales_person"]] = (
+                other_weightages[index]
+            )
+
+        for row in sales_persons:
+
+            new_rows.append({
+                "sales_person": row["sales_person"],
+                "check_pgyo": row["check_pgyo"],
+                "weightage": weightage_map[
+                    row["sales_person"]
+                ],
+            })
+
+    else:
+
+        # Handover नसल्यास जुनी Logic कायम
+        has_weightage_creator = bool(
+            lead_creator_sales_person
+        )
+
+        weightages = get_incentive_weightages(
+            len(sales_persons),
+            has_creator=has_weightage_creator,
+        )
+
+        for index, row in enumerate(sales_persons):
+
+            new_rows.append({
+                "sales_person": row["sales_person"],
+                "check_pgyo": row["check_pgyo"],
+                "weightage": weightages[index],
+            })
+
+    # --------------------------------------------------------
+    # 4. Existing Rows आणि New Rows Comparison
+    # --------------------------------------------------------
+
+    old_rows = [
+        {
+            "sales_person": row.get("sales_person"),
+            "check_pgyo": int(row.get("check_pgyo") or 0),
+            "weightage": round(
+                float(row.get("weightage") or 0),
+                2
+            ),
+        }
+        for row in lead.get("custom_incentive_sales") or []
+    ]
+
+    normalized_new_rows = [
+        {
+            "sales_person": row["sales_person"],
+            "check_pgyo": int(row["check_pgyo"]),
+            "weightage": round(
+                float(row["weightage"]),
+                2
+            ),
+        }
+        for row in new_rows
+    ]
+
+    if old_rows == normalized_new_rows:
+        return
+
+    # --------------------------------------------------------
+    # 5. Update Incentive Sales Child Table
+    # --------------------------------------------------------
+
+    lead.set("custom_incentive_sales", [])
+
+    for row in new_rows:
+
+        lead.append(
+            "custom_incentive_sales",
+            row
+        )
+
+    lead.flags.skip_incentive_sync_enqueue = True
+
+    lead.save(ignore_permissions=True)
+
+
+# ------------------------------------------------------------
+# 6. ToDo Automatic Sync
+# ------------------------------------------------------------
+
+def enqueue_lead_incentive_sync(doc, method=None):
+
+    if (
+        doc.get("reference_type") != "Lead"
+        or not doc.get("reference_name")
+    ):
+        return
+
+    frappe.enqueue(
+        "spcon.public.py.lead.sync_lead_incentive_sales",
+        queue="short",
+        lead_name=doc.reference_name,
+        enqueue_after_commit=True,
+    )
+
+
+# ------------------------------------------------------------
+# 7. Lead Automatic Sync
+# ------------------------------------------------------------
+
+def enqueue_lead_incentive_sync_after_lead_save(doc, method=None):
+
+    if not doc.name or doc.flags.get(
+        "skip_incentive_sync_enqueue"
+    ):
+        return
+
+    frappe.enqueue(
+        "spcon.public.py.lead.sync_lead_incentive_sales",
+        queue="short",
+        lead_name=doc.name,
+        enqueue_after_commit=True,
+    )

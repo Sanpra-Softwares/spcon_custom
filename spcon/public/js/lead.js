@@ -74,7 +74,8 @@ function copy_existing_lead_data_for_firm(frm) {
             const selected_firm_name = frm.doc.custom_firm_name_lead;
             const skip_fields = new Set([
                 "name", "owner", "creation", "modified", "modified_by", "docstatus", "idx",
-                "naming_series", "custom_is_generate_sales_order", "custom_is_sales_order_generated"
+                "naming_series", "custom_is_generate_sales_order", "custom_is_sales_order_generated",
+                "custom_incentive_sales"
             ]);
             const skip_fieldtypes = new Set([
                 "Section Break", "Column Break", "Tab Break", "HTML", "Button", "Fold", "Heading"
@@ -202,8 +203,8 @@ frappe.ui.form.on("Lead", {
             }
         });
     },
-        
-    custom_add_data: function(frm) {   
+
+    custom_add_data: function (frm) {
         if (!frm.doc.custom_system) {
             frappe.msgprint(__("Please select System."));
             return;
@@ -219,7 +220,8 @@ frappe.ui.form.on("Lead", {
 
             const measurement_value = flt(frm.doc[measurement_field]);
 
-            if (!measurement_value) {Erpkey
+            if (!measurement_value) {
+                Erpkey
                 frappe.msgprint(__("Please enter {0}.", [frm.get_docfield(measurement_field).label]));
                 return;
             }
@@ -334,7 +336,7 @@ frappe.ui.form.on("Lead", {
 
         // Initialize toggle state only once
         if (frm.__contact_person_visible === undefined) {
-            frm.__contact_person_visible = false;  
+            frm.__contact_person_visible = false;
         }
 
         if (frm.__view_details_visible === undefined) {
@@ -393,7 +395,7 @@ frappe.ui.form.on("Lead", {
         );
 
         // Hide Create and Action Buttom 
-         setTimeout(() => {
+        setTimeout(() => {
             // Hide Create menu items
             frm.remove_custom_button(__("Opportunity"), __("Create"));
             frm.remove_custom_button(__("Prospect"), __("Create"));
@@ -415,7 +417,7 @@ frappe.ui.form.on("Lead", {
                 }
             };
         });
-        
+
         frm.set_query('custom_system', function () {
             return {
                 filters: {
@@ -498,7 +500,7 @@ frappe.ui.form.on("Lead", {
                             label: __('Description'),
                             fieldname: 'description',
                             fieldtype: 'Small Text'
-                        }, 
+                        },
                         {
                             label: __('Contact Person'),
                             fieldname: 'custom_contact_person',
@@ -562,36 +564,36 @@ frappe.ui.form.on("Lead", {
                 dialog.show();
             });
         };
-        
+
         // CRM task and approval creation is rendered inside custom_crm_tasks_html.
     },
     custom_segment(frm) {
         // Clear scope of work when segment changes
         frm.set_value("custom_scope_of_work", null);
         update_project_detail_inputs(frm)
-        
+
     },
     custom_scope_of_work(frm) {
         // Clear scope of work when segment changes
         update_project_detail_inputs(frm)
-        
+
     },
     custom_system(frm) {
         // Clear scope of work when segment changes
         update_project_detail_inputs(frm, true)
-        
+
     },
     // ===============17/01/2026========================
-    custom_firm_name(frm){
+    custom_firm_name(frm) {
         frm.set_query('custom_contact_person', function () {
             return {
                 filters: {
                     firm_name: frm.doc.custom_firm_name
                 }
             };
-        });       
+        });
         frm.set_value("custom_contact_person", null);
-    }, 
+    },
     custom_add_contact_person(frm) {
         if (!frm.doc.custom_firm_name) {
             frappe.msgprint(__("Please select a Firm Name."));
@@ -1294,3 +1296,107 @@ function update_project_item_totals(frm) {
     }
     frm.refresh_field("custom_project_items");
 }
+
+
+
+
+/* =========================================================
+   INCENTIVE SALES
+   Creator -> Handover
+   Creator Row Must Remain Unchanged
+   Weightage / Other Rows / Checkbox Must Remain Unchanged
+   Python manages Incentive Sales rows and weightage.
+   ========================================================= */
+
+
+/* =========================================================
+   GET CREATOR SALES PERSON
+   User -> Employee -> Sales Person
+   ========================================================= */
+
+async function get_creator_sales_person(user) {
+    if (!user) return null;
+
+    const employee_result = await frappe.db.get_value(
+        "Employee",
+        { user_id: user },
+        "name"
+    );
+
+    const employee = employee_result.message?.name;
+
+    if (!employee) return null;
+
+    const result = await frappe.db.get_list("Sales Person", {
+        filters: {
+            employee: employee
+        },
+        fields: ["name"],
+        limit: 1
+    });
+
+    return result.length ? result[0].name : null;
+}
+
+
+/* =========================================================
+   SYNC FIRST INCENTIVE SALES ROW
+   Do not replace Creator with Handover.
+   ========================================================= */
+
+async function sync_first_incentive_sales_row(frm) {
+    if (frm.__incentive_syncing) return;
+
+    const rows = frm.doc.custom_incentive_sales || [];
+
+    if (!rows.length) return;
+
+    frm.__incentive_syncing = true;
+
+    try {
+        const creator_user = frm.is_new()
+            ? frappe.session.user
+            : frm.doc.owner;
+
+        const creator_sales_person =
+            await get_creator_sales_person(creator_user);
+
+        if (!creator_sales_person) return;
+
+        // Original Creator लक्षात ठेवणे
+        frm.__creator_sales_person = creator_sales_person;
+
+        // कोणतीही Row बदलायची नाही.
+        // Python sync Creator, Handover आणि Team Rows manage करेल.
+
+    } catch (error) {
+        console.error(
+            "Incentive Sales Sync Error:",
+            error
+        );
+
+    } finally {
+        frm.__incentive_syncing = false;
+    }
+}
+
+
+/* =========================================================
+   LEAD EVENTS
+   ========================================================= */
+
+frappe.ui.form.on("Lead", {
+
+    refresh(frm) {
+        sync_first_incentive_sales_row(frm);
+    },
+
+    after_save(frm) {
+        sync_first_incentive_sales_row(frm);
+    },
+
+    custom_handover_to_project_lead(frm) {
+        sync_first_incentive_sales_row(frm);
+    }
+
+});
