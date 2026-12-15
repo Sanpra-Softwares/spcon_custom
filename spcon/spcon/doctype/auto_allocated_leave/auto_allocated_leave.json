@@ -1,0 +1,107 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "creation": "2026-12-10 14:56:32.813322",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "from_date",
+  "column_break_ernk",
+  "to_date",
+  "column_break_jltw",
+  "get_data",
+  "section_break_ipkt",
+  "presenty_setting",
+  "section_break_ersr",
+  "column_break_lnzg",
+  "allow_leave",
+  "column_break_wgwz",
+  "paid_leave"
+ ],
+ "fields": [
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "label": "From Date"
+  },
+  {
+   "fieldname": "column_break_ernk",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "To Date"
+  },
+  {
+   "fieldname": "column_break_jltw",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "get_data",
+   "fieldtype": "Button",
+   "label": "Get Data"
+  },
+  {
+   "fieldname": "section_break_ipkt",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "presenty_setting",
+   "fieldtype": "Table",
+   "label": "Presenty setting",
+   "options": "Presenty setting"
+  },
+  {
+   "fieldname": "section_break_ersr",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "column_break_lnzg",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "allow_leave",
+   "fieldtype": "Float",
+   "label": "Allow Leave",
+   "precision": "2"
+  },
+  {
+   "fieldname": "column_break_wgwz",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "paid_leave",
+   "fieldtype": "Float",
+   "label": "Paid Leave",
+   "precision": "2"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-10 16:25:11.595796",
+ "modified_by": "Administrator",
+ "module": "spcon",
+ "name": "Auto Allocated Leave",
+ "owner": "parshwa@sanpra.co.in",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

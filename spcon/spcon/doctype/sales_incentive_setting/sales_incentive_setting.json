@@ -1,0 +1,130 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "prompt",
+ "creation": "2026-12-11 10:11:24.418299",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "project",
+  "conversion",
+  "sale_value",
+  "column_break_fbyk",
+  "project_score",
+  "conversion_score",
+  "score",
+  "column_break_vgam",
+  "total_score",
+  "column_break_bnrt",
+  "below_60",
+  "60_to_80",
+  "80_to_100",
+  "above_100"
+ ],
+ "fields": [
+  {
+   "fieldname": "project",
+   "fieldtype": "Float",
+   "label": "Project Value",
+   "precision": "2"
+  },
+  {
+   "fieldname": "conversion",
+   "fieldtype": "Float",
+   "label": "Conversion Value",
+   "precision": "2"
+  },
+  {
+   "fieldname": "sale_value",
+   "fieldtype": "Float",
+   "label": "Sale Value",
+   "precision": "2"
+  },
+  {
+   "fieldname": "column_break_fbyk",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "project_score",
+   "fieldtype": "Float",
+   "label": "Project Score",
+   "precision": "2"
+  },
+  {
+   "fieldname": "conversion_score",
+   "fieldtype": "Float",
+   "label": "Conversion Score",
+   "precision": "2"
+  },
+  {
+   "fieldname": "score",
+   "fieldtype": "Float",
+   "label": "Sales Score",
+   "precision": "2"
+  },
+  {
+   "fieldname": "column_break_vgam",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_score",
+   "fieldtype": "Float",
+   "label": "Total Score",
+   "precision": "2"
+  },
+  {
+   "fieldname": "column_break_bnrt",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "below_60",
+   "fieldtype": "Float",
+   "label": "Below 60",
+   "precision": "2"
+  },
+  {
+   "fieldname": "60_to_80",
+   "fieldtype": "Float",
+   "label": "60 to 80",
+   "precision": "2"
+  },
+  {
+   "fieldname": "80_to_100",
+   "fieldtype": "Float",
+   "label": "80 to 100",
+   "precision": "2"
+  },
+  {
+   "fieldname": "above_100",
+   "fieldtype": "Float",
+   "label": "above 100",
+   "precision": "2"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-11 11:57:35.355786",
+ "modified_by": "parshwa@sanpra.co.in",
+ "module": "spcon",
+ "name": "Sales Incentive Setting",
+ "naming_rule": "Set by user",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

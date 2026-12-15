@@ -212,6 +212,7 @@ has_permission = {
 # Override standard doctype classes
 
 override_doctype_class = {
+    "Purchase Order": "spcon.override.purchase_order.CustomPurchaseOrder",
     "Customer": "spcon.override.customer.CustomCustomer",
     "Supplier": "spcon.override.supplier.CustomSupplier",
     "Sales Order": "spcon.override.sales_order.CustomSalesOrder",
@@ -229,23 +230,24 @@ override_doctype_class = {
 # Document Events
 # ---------------
 # Hook on document methods and events
+
 doc_events = {
-    "Employee Checkin":{
-        "before_save":"spcon.override.employee_checkin.geo_fencing"
+    "Employee Checkin": {
+        "before_save": "spcon.override.employee_checkin.geo_fencing"
     },
-    "Attendance":{
-        # "on_submit":"spcon.hrms_case.sandwich.apply_sandwich_rule_on_attendance_save",
-        "on_submit":"spcon.hrms_case.sandwich.apply_sandwich_rule_on_attendance_save",
-        "before_submit":"spcon.public.py.attendance.mark_attendance",
+    "Attendance": {
+        # "on_submit": "spcon.hrms_case.sandwich.apply_sandwich_rule_on_attendance_save",
+        "on_submit": "spcon.hrms_case.sandwich.apply_sandwich_rule_on_attendance_save",
+        "before_submit": "spcon.public.py.attendance.mark_attendance",
     },
-    "Shift Type":{
-        "before_save":"spcon.hrms_case.shift_type.work_hrs_cal"
+    "Shift Type": {
+        "before_save": "spcon.hrms_case.shift_type.work_hrs_cal"
     },
-    "Salary Slip":{
-        "before_insert":"spcon.override.salary_slip.hrs_ot"
+    "Salary Slip": {
+        "before_insert": "spcon.override.salary_slip.hrs_ot"
     },
-     "Work Order":{
-        "after_save":"spcon.manufacuring.custom_work_order.bom_set_name"
+    "Work Order": {
+        "after_save": "spcon.manufacuring.custom_work_order.bom_set_name"
     },
     "Material Request": {
         "before_cancel": "spcon.public.py.material_request.get_data",
@@ -262,30 +264,37 @@ doc_events = {
             "spcon.public.py.attendance_request.purpose_limit",
             "spcon.public.py.attendance_request.validate_late_entry_attendance",
         ],
-       
         "on_submit": [
             "spcon.public.py.attendance_request.attendance_submit",
             # "spcon.public.py.attendance_request.validate_late_entry_attendance",
-             "spcon.public.py.attendance_request.made_attachment_required",
-             "spcon.public.py.attendance_request.validate_attendance_request",
-        ] 
+            "spcon.public.py.attendance_request.made_attachment_required",
+            "spcon.public.py.attendance_request.validate_attendance_request",
+        ]
     },
     "Quality Inspection": {
         "before_submit": "spcon.public.py.quality_inspection.set_parametor_mandetory"
     },
     "Lead": {
-        "before_save":[ "spcon.public.py.lead.set_title_field",\
-                        "spcon.public.py.lead.update_project_lead_todo",
-            ],
+        "before_save": [
+            "spcon.public.py.lead.set_title_field",
+            "spcon.public.py.lead.update_project_lead_todo",
+        ],
         "after_insert": [
             "spcon.public.py.lead.create_lead_chat",
             "spcon.public.py.lead.create_initial_lead_handover_event",
+            "spcon.public.py.lead.enqueue_lead_incentive_sync_after_lead_save",
         ],
         "on_update": [
             "spcon.public.py.lead.update_project_lead_todo",
             "spcon.public.py.lead.create_lead_change_events",
+            "spcon.public.py.lead.enqueue_lead_incentive_sync_after_lead_save",
         ],
         "on_trash": "spcon.public.py.lead.delete_lead_chat",
+    },
+    "ToDo": {
+        "after_insert": "spcon.public.py.lead.enqueue_lead_incentive_sync",
+        "on_update": "spcon.public.py.lead.enqueue_lead_incentive_sync",
+        "on_trash": "spcon.public.py.lead.enqueue_lead_incentive_sync",
     },
     "Quotation": {
         "after_insert": "spcon.public.py.lead.create_quotation_from_lead_event",
@@ -294,20 +303,20 @@ doc_events = {
         "before_save": [
             "spcon.public.py.purchase_order.set_po_pending_status",
             "spcon.public.py.set_cost_center.set_cost_center"
-        ] 
+        ]
     },
     "Purchase Receipt": {
         "before_save": [
             "spcon.public.py.purchase_receipt.validate_over_receipt_with_draft",
             "spcon.public.py.set_cost_center.set_cost_center"
-        ] 
+        ]
     },
     "Purchase Invoice": {
-        "before_save" : [
+        "before_save": [
             "spcon.public.py.set_cost_center.set_cost_center",
             "spcon.public.py.sales_invoice.validate_naming_series"
         ],
-        "on_submit" : "spcon.public.py.purchase_invoice.validate_service_item"
+        "on_submit": "spcon.public.py.purchase_invoice.validate_service_item"
     },
     "Sales Order": {
         "before_save": [
@@ -325,7 +334,7 @@ doc_events = {
             "spcon.public.py.sales_invoice.set_minimum_qty",
             "spcon.public.py.set_cost_center.set_cost_center",
             "spcon.public.py.sales_invoice.validate_naming_series"
-        ] 
+        ]
     },
     "Delivery Note": {
         "before_save": [
@@ -339,18 +348,19 @@ doc_events = {
         "before_save": "spcon.public.py.set_cost_center.set_cost_center_journal_entry"
     },
     # "Leave Application": {
-    #     "before_save": "spcon.public.py.leave_application.validate_backdated_leave"  
+    #     "before_save": "spcon.public.py.leave_application.validate_backdated_leave"
     # },
     "Item": {
         "before_save": "spcon.public.py.item.validate_item"
     },
     "Stock Entry": {
         "on_submit": "spcon.public.py.stock_entry.validate_Cost_center"
-    }, 
+    },
     "Task": {
         "before_save": "spcon.public.py.task.validate_task_dates"
     }
-}   
+}
+
 # doc_events = {
 # 	"*": {
 # 		"on_update": "method",
