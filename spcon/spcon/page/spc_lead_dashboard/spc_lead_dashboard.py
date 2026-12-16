@@ -70,7 +70,6 @@ def get_dashboard_data(filters=None):
 		WHERE docstatus < 2
 			{conditions}
 		ORDER BY modified DESC
-		LIMIT 500
 		""",
 		values,
 		as_dict=True,
@@ -125,6 +124,7 @@ def get_dashboard_data(filters=None):
 	return {
 		"summary": summary,
 		"stages": stages,
+		"status_options": get_lead_status_options(),
 		"leads": rows,
 		"activities": activities,
 		"forecast": forecast_rows,
@@ -805,15 +805,24 @@ def get_badge_class(stage):
 	return "b-purple"
 
 
+def get_lead_status_options():
+	field = frappe.get_meta("Lead").get_field("status")
+	return list(dict.fromkeys(option.strip() for option in (field.options or "").splitlines() if option.strip()))
+
+
 def build_stages(status_counts):
 	colors = ["#185FA5", "#534AB7", "#085041", "#854F0B", "#3B6D11", "#A32D2D"]
-	max_count = max(status_counts.values()) if status_counts else 1
+	max_count = max(status_counts.values(), default=0) or 1
 	stages = []
-	for idx, (stage, count) in enumerate(sorted(status_counts.items(), key=lambda item: item[1], reverse=True)):
+	# Keep existing stages, then append missing statuses in the Lead field's order.
+	ordered_counts = dict(sorted(status_counts.items(), key=lambda item: item[1], reverse=True))
+	for status in get_lead_status_options():
+		ordered_counts.setdefault(status, 0)
+	for idx, (stage, count) in enumerate(ordered_counts.items()):
 		stages.append({
 			"stage": stage,
 			"count": count,
-			"width": max(round((count / max_count) * 100), 8),
+			"width": max(round((count / max_count) * 100), 8) if count else 0,
 			"color": colors[idx % len(colors)],
 		})
 	return stages
