@@ -1,4 +1,3 @@
-
 # Copyright (c) 2026, Sanpra and contributors
 # For license information, please see license.txt
 
@@ -134,9 +133,12 @@ def execute(filters=None):
 
     # ---------------------------------------------------------
     # SALES PERSONS
+    # सर्व Enabled Sales Person दाखवायचे
     # ---------------------------------------------------------
 
-    conditions = {"enabled": 1}
+    conditions = {
+        "enabled": 1
+    }
 
     if filters.get("sales_person"):
         conditions["name"] = filters.sales_person
@@ -159,7 +161,6 @@ def execute(filters=None):
     # ---------------------------------------------------------
     # USER ID TO SALES PERSON MAPPING
     # OLD MAPPING FALLBACK
-    # Employee Link नसलेल्या Sales Person साठी
     # ---------------------------------------------------------
 
     user_sales_person_map = {
@@ -179,7 +180,7 @@ def execute(filters=None):
 
     # ---------------------------------------------------------
     # DYNAMIC EMPLOYEE TO USER MAPPING
-    # Employee.user_id वरून mapping आपोआप तयार होईल
+    # Employee.user_id वरून mapping
     # ---------------------------------------------------------
 
     employee_names = [
@@ -189,7 +190,6 @@ def execute(filters=None):
     ]
 
     if employee_names:
-
         employee_rows = frappe.get_all(
             "Employee",
             filters={
@@ -207,9 +207,7 @@ def execute(filters=None):
             if row.user_id
         }
 
-        # Dynamic mapping जुन्या fallback पेक्षा प्राधान्याने वापरा
         for person in sales_persons:
-
             if not person.employee:
                 continue
 
@@ -220,7 +218,7 @@ def execute(filters=None):
             if user_id:
                 user_sales_person_map[user_id] = person.name
 
-    # फक्त enabled Sales Person ची mapping ठेवा
+    # फक्त Report मध्ये असलेल्या Sales Person ची mapping
     user_sales_person_map = {
         user_id: sales_person
         for user_id, sales_person in user_sales_person_map.items()
@@ -229,13 +227,15 @@ def execute(filters=None):
 
     # ---------------------------------------------------------
     # PROJECTS
+    # Lead तयार करणाऱ्या User च्या Sales Person ला Project मोजणे
+    # Lead.owner = Original Creator
     # ---------------------------------------------------------
 
     project_count = {}
 
     project_rows = frappe.db.sql("""
         SELECT
-            lead_owner,
+            owner,
             COUNT(DISTINCT name) AS total_projects
         FROM
             `tabLead`
@@ -243,17 +243,19 @@ def execute(filters=None):
             custom_lead_type = 'Project'
             AND creation >= %s
             AND creation < DATE_ADD(%s, INTERVAL 1 DAY)
-            AND lead_owner IS NOT NULL
-            AND lead_owner != ''
-            AND lead_owner != 'rutuja@sanpra.co.in'
+            AND owner IS NOT NULL
+            AND owner != ''
+            AND owner != 'rutuja@sanpra.co.in'
         GROUP BY
-            lead_owner
-    """, (from_date, to_date), as_dict=True)
+            owner
+    """, (
+        from_date,
+        to_date
+    ), as_dict=True)
 
     for row in project_rows:
-
         sales_person = user_sales_person_map.get(
-            row.lead_owner
+            row.owner
         )
 
         if sales_person:
@@ -264,6 +266,7 @@ def execute(filters=None):
 
     # ---------------------------------------------------------
     # CONVERSION
+    # ज्या User ने Lead तयार केला त्याच Sales Person ला Conversion
     # ---------------------------------------------------------
 
     conversion_count = {}
@@ -271,7 +274,7 @@ def execute(filters=None):
     converted_projects = frappe.db.sql("""
         SELECT DISTINCT
             l.name,
-            l.lead_owner
+            l.owner
         FROM
             `tabLead` l
         INNER JOIN
@@ -288,9 +291,9 @@ def execute(filters=None):
             AND e.starts_on >= %s
             AND e.starts_on < DATE_ADD(%s, INTERVAL 1 DAY)
             AND e.description LIKE %s
-            AND l.lead_owner IS NOT NULL
-            AND l.lead_owner != ''
-            AND l.lead_owner != 'rutuja@sanpra.co.in'
+            AND l.owner IS NOT NULL
+            AND l.owner != ''
+            AND l.owner != 'rutuja@sanpra.co.in'
     """, (
         from_date,
         to_date,
@@ -298,9 +301,8 @@ def execute(filters=None):
     ), as_dict=True)
 
     for row in converted_projects:
-
         sales_person = user_sales_person_map.get(
-            row.lead_owner
+            row.owner
         )
 
         if sales_person:
@@ -310,44 +312,97 @@ def execute(filters=None):
 
     # ---------------------------------------------------------
     # SALES VALUE
+    # Lead च्या Incentive Sales Weightage नुसार Sales Order
+    # Sales Order net_total वापरायचा
     # ---------------------------------------------------------
 
     sales_value_map = {}
 
-    sales_values = frappe.db.sql("""
+    sales_orders = frappe.db.sql("""
         SELECT
-            sales_person,
-            SUM(net_total) AS sales_value
-        FROM (
-            SELECT DISTINCT
-                so.name,
-                st.sales_person,
-                so.net_total
-            FROM
-                `tabSales Order` so
-            INNER JOIN
-                `tabSales Team` st
-                ON st.parent = so.name
-                AND st.parenttype = 'Sales Order'
-                AND st.parentfield = 'sales_team'
-            WHERE
-                so.docstatus = 1
-                AND so.transaction_date >= %s
-                AND so.transaction_date <= %s
-                AND st.sales_person IS NOT NULL
-                AND st.sales_person != ''
-        ) AS order_sales
-        GROUP BY
-            sales_person
+            so.name,
+            so.custom_sales_person AS lead,
+            so.net_total
+        FROM
+            `tabSales Order` so
+        WHERE
+            so.docstatus = 1
+            AND so.transaction_date >= %s
+            AND so.transaction_date < DATE_ADD(%s, INTERVAL 1 DAY)
     """, (
         from_date,
         to_date
     ), as_dict=True)
 
-    for row in sales_values:
-        sales_value_map[row.sales_person] = flt(
-            row.sales_value
+    for order in sales_orders:
+        order_value = flt(order.net_total)
+
+        incentive_rows = []
+
+        if order.lead:
+            lead_doc = frappe.get_doc(
+                "Lead",
+                order.lead
+            )
+
+            incentive_rows = lead_doc.get(
+                "custom_incentive_sales"
+            ) or []
+
+        valid_rows = [
+            row for row in incentive_rows
+            if row.sales_person and flt(row.weightage) > 0
+        ]
+
+        total_weightage = sum(
+            flt(row.weightage)
+            for row in valid_rows
         )
+
+        if valid_rows and total_weightage > 0:
+            allocated_total = 0
+
+            for index, row in enumerate(valid_rows):
+                weightage = flt(row.weightage)
+
+                if index == len(valid_rows) - 1:
+                    allocated_value = flt(
+                        order_value - allocated_total,
+                        2
+                    )
+                else:
+                    allocated_value = flt(
+                        order_value * weightage / total_weightage,
+                        2
+                    )
+
+                    allocated_total += allocated_value
+
+                sales_value_map[row.sales_person] = (
+                    sales_value_map.get(row.sales_person, 0)
+                    + allocated_value
+                )
+
+        else:
+            # Lead Incentive Sales rows नसतील तर जुना Sales Team fallback
+            sales_team_rows = frappe.get_all(
+                "Sales Team",
+                filters={
+                    "parent": order.name,
+                    "parenttype": "Sales Order",
+                    "parentfield": "sales_team"
+                },
+                fields=["sales_person"]
+            )
+
+            for row in sales_team_rows:
+                if not row.sales_person:
+                    continue
+
+                sales_value_map[row.sales_person] = (
+                    sales_value_map.get(row.sales_person, 0)
+                    + order_value
+                )
 
     # ---------------------------------------------------------
     # PREPARE REPORT DATA AND CALCULATE SCORES
@@ -369,8 +424,6 @@ def execute(filters=None):
         )
 
         # Default values
-        # Incentive Target नसेल तर target/score/incentive blank
-
         target_projects = None
         target_conversion = None
         target_sale = None
@@ -388,7 +441,6 @@ def execute(filters=None):
         incentive_target = person.incentive_target
 
         if incentive_target:
-
             settings = frappe.db.get_value(
                 "Sales Incentive Setting",
                 incentive_target,
@@ -408,7 +460,6 @@ def execute(filters=None):
             )
 
             if settings:
-
                 # Monthly Targets
                 target_projects = flt(
                     settings.project
@@ -441,10 +492,7 @@ def execute(filters=None):
                     target_conversion *= 3
                     target_sale *= 3
 
-                # -------------------------------------------------
                 # PROJECT SCORE
-                # -------------------------------------------------
-
                 project_score = 0
 
                 if target_projects > 0:
@@ -454,10 +502,7 @@ def execute(filters=None):
                         MAX_PROJECT_SCORE
                     )
 
-                # -------------------------------------------------
                 # CONVERSION SCORE
-                # -------------------------------------------------
-
                 conversion_score = 0
 
                 if target_conversion > 0:
@@ -467,10 +512,7 @@ def execute(filters=None):
                         MAX_CONVERSION_SCORE
                     )
 
-                # -------------------------------------------------
                 # SALES SCORE
-                # -------------------------------------------------
-
                 sales_score = 0
 
                 if target_sale > 0:
@@ -480,10 +522,7 @@ def execute(filters=None):
                         MAX_SALES_SCORE
                     )
 
-                # -------------------------------------------------
                 # TOTAL SCORE
-                # -------------------------------------------------
-
                 total_score = round(
                     project_score
                     + conversion_score
@@ -491,11 +530,7 @@ def execute(filters=None):
                     2
                 )
 
-                # -------------------------------------------------
                 # INCENTIVE SLAB
-                # Selected Setting मधील values वापरल्या जातील
-                # -------------------------------------------------
-
                 if total_score < 60:
                     incentive = flt(
                         settings.below_60

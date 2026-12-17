@@ -148,6 +148,10 @@ spcon.SPCLeadDashboard = class SPCLeadDashboard {
 			args: { filters: this.get_filters() },
 			callback: (r) => {
 				this.data = r.message || {};
+				if (this.data.status_options) {
+					this.status.df.options = ["", ...this.data.status_options].join("\n");
+					this.status.refresh();
+				}
 				this.can_view_team = Boolean(this.data.show_team_tab) && frappe.user_roles.includes("CRM Manager");
 				this.render();
 				this.$loading.addClass("hide");
@@ -485,7 +489,7 @@ spcon.SPCLeadDashboard = class SPCLeadDashboard {
 	render_stage_bars(stages) {
 		if (!stages.length) return this.empty("No stage data found");
 		return `<div class="funnel">${stages.map((stage) => `
-			<div class="fstage">
+			<div class="fstage" data-stage="${frappe.utils.escape_html(stage.stage)}" role="link" tabindex="0">
 				<div class="fstage-name">${frappe.utils.escape_html(stage.stage)}</div>
 				<div class="fbar-wrap"><div class="fbar" style="width:${stage.width}%;background:${stage.color}22"><span style="color:${stage.color}">${stage.count} ${__("leads")}</span></div></div>
 				<div class="fstage-count">${stage.count}</div>
@@ -621,7 +625,29 @@ spcon.SPCLeadDashboard = class SPCLeadDashboard {
 		</table></div>`;
 	}
 
+	open_stage_leads(stage) {
+		if (this.demo_mode) {
+			frappe.msgprint(__("Demo leads cannot be opened in the Lead list."));
+			return;
+		}
+
+		// Use the displayed records to preserve dashboard scope, including handovers.
+		const names = (this.data.leads || [])
+			.filter((lead) => lead.stage === stage)
+			.map((lead) => lead.name);
+		frappe.set_route("List", "Lead", {
+			status: stage,
+			name: ["in", names.length ? names : [""]],
+		});
+	}
+
 	bind_rows() {
+		this.page.main.find("[data-stage]").off("click keydown").on("click keydown", (event) => {
+			if (event.type === "keydown" && !["Enter", " "].includes(event.key)) return;
+			event.preventDefault();
+			this.open_stage_leads($(event.currentTarget).attr("data-stage"));
+		});
+
 		this.page.main.find(".approval-decision").off("click").on("click", (event) => {
 			event.preventDefault();
 			event.stopPropagation();
@@ -723,7 +749,7 @@ spcon.SPCLeadDashboard = class SPCLeadDashboard {
 				.spc-filter-bar{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-bottom:12px;padding:8px;background:var(--color-background-secondary);border-radius:8px}.spc-filter-row{display:grid;grid-template-columns:repeat(4,minmax(150px,1fr));gap:8px;flex:1;min-width:260px}
 				.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:1rem}.mcard{background:var(--color-background-secondary);border-radius:8px;padding:.75rem 1rem}.mlabel{font-size:11px;color:var(--color-text-secondary);margin-bottom:3px;text-transform:uppercase;letter-spacing:.04em}.mval{font-size:22px;font-weight:600}.mval.red{color:#A32D2D}.mval.green{color:#3B6D11}.mval.blue{color:#185FA5}.mval.amber{color:#854F0B}.msub{font-size:10px;color:var(--color-text-tertiary);margin-top:2px}
 				.spc-section{display:none}.spc-section.active{display:block}.spc-block{margin-bottom:1.5rem}.spc-block-head{font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--color-text-tertiary);display:flex;align-items:center;gap:8px;margin-bottom:.75rem;text-transform:uppercase}.spc-block-head:after{content:'';flex:1;height:1px;background:var(--color-border-tertiary)}
-				.funnel{display:flex;flex-direction:column;gap:4px}.fstage{display:flex;align-items:center;gap:8px}.fstage-name{font-size:11px;color:var(--color-text-secondary);min-width:120px;text-align:right}.fbar-wrap{flex:1;background:var(--color-background-secondary);border-radius:4px;height:28px;overflow:hidden}.fbar{height:100%;display:flex;align-items:center;padding-left:8px;border-radius:4px;min-width:48px}.fbar span{font-size:11px;font-weight:600}.fstage-count{font-size:12px;font-weight:600;min-width:28px;text-align:center}
+				.funnel{display:flex;flex-direction:column;gap:4px}.fstage{display:flex;align-items:center;gap:8px;cursor:pointer}.fstage:hover .fstage-name,.fstage:focus-visible .fstage-name{text-decoration:underline}.fstage-name{font-size:11px;color:var(--color-text-secondary);min-width:120px;text-align:right}.fbar-wrap{flex:1;background:var(--color-background-secondary);border-radius:4px;height:28px;overflow:hidden}.fbar{height:100%;display:flex;align-items:center;padding-left:8px;border-radius:4px;min-width:48px}.fbar span{font-size:11px;font-weight:600}.fstage-count{font-size:12px;font-weight:600;min-width:28px;text-align:center}
 				.fd-row,.arow{background:var(--color-background-primary);border:1px solid var(--color-border-tertiary);border-radius:8px;padding:8px 10px;display:flex;align-items:center;gap:10px;cursor:pointer;margin-bottom:6px}.fd-row:hover,.arow:hover{border-color:var(--color-border-secondary)}.fd-dot{width:8px;height:8px;border-radius:50%;background:#185FA5;flex-shrink:0}.fd-main,.arow-left{flex:1;min-width:0}.fd-proj,.arow-title{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fd-client,.arow-sub,.fd-sp{font-size:11px;color:var(--color-text-secondary)}.activity-row{align-items:flex-start}.activity-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.activity-owner{font-size:11px;color:var(--color-text-secondary);white-space:nowrap}.activity-details{display:flex;gap:10px;flex-wrap:wrap;margin-top:3px}.activity-details span{white-space:nowrap}.followup-date{font-weight:600}.followup-blue{color:#185FA5}.followup-red{color:#A32D2D}.followup-green{color:#3B6D11}.fd-sp{min-width:120px}.arow-right{display:flex;flex-direction:column;align-items:flex-end}.av{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;background:#EEEDFE;color:#534AB7;flex-shrink:0}
 				.badge{font-size:10px;padding:2px 7px;border-radius:8px;font-weight:600;white-space:nowrap}.b-gray{background:#F1EFE8;color:#5F5E5A}.b-blue{background:#E6F1FB;color:#185FA5}.b-green{background:#EAF3DE;color:#3B6D11}.b-amber{background:#FAEEDA;color:#854F0B}.b-red{background:#FCEBEB;color:#A32D2D}.b-purple{background:#EEEDFE;color:#534AB7}
 				.forecast-table{width:100%;border-collapse:collapse;font-size:12px}.forecast-table th{font-size:10px;font-weight:600;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.04em;padding:6px 8px;border-bottom:1px solid var(--color-border-secondary);text-align:left;background:var(--color-background-secondary)}.forecast-table td{padding:7px 8px;border-bottom:1px solid var(--color-border-tertiary);vertical-align:middle}.forecast-table th:last-child,.forecast-table td.forecast-qty{text-align:right;width:140px;white-space:nowrap}.forecast-qty strong{font-variant-numeric:tabular-nums}.forecast-qty span{display:inline-block;margin-left:4px;color:var(--color-text-secondary)}.forecast-table tr[data-lead],.forecast-table tr[data-task]{cursor:pointer}.forecast-table tr[data-lead]:hover td,.forecast-table tr[data-task]:hover td{background:var(--color-background-secondary)}.task-sub{font-size:10px;color:var(--color-text-secondary);margin-top:2px}.approval-actions{display:flex;gap:6px}.approval-decision{width:28px;height:28px;border:1px solid var(--color-border-secondary);border-radius:6px;background:var(--color-background-primary);font-weight:700;line-height:1}.approval-decision.approve{color:#15803D}.approval-decision.reject{color:#B42318}.approval-decision:hover{background:var(--color-background-secondary)}

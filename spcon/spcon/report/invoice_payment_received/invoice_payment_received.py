@@ -39,7 +39,7 @@ def execute(filters=None):
 		SELECT si.customer_name, si.posting_date AS invoice_date,
 			si.name AS invoice_no, si.base_grand_total AS invoice_amount,
 			-SUM(ple.amount) AS received_amount, ple.posting_date AS payment_date,
-			DATEDIFF(si.due_date, si.posting_date) AS credit_days,
+			COALESCE(MAX(pt.credit_days), 0) AS credit_days,
 			DATEDIFF(ple.posting_date, si.posting_date) AS received_days,
 			company.default_currency AS currency
 		FROM `tabPayment Ledger Entry` ple
@@ -47,6 +47,9 @@ def execute(filters=None):
 			AND si.customer = ple.party AND si.company = ple.company
 		INNER JOIN `tabPayment Entry` pe ON pe.name = ple.voucher_no
 			AND pe.docstatus = 1 AND pe.payment_type = 'Receive'
+		LEFT JOIN `tabPayment Schedule` ps ON ps.parent = si.name
+			AND ps.parenttype = 'Sales Invoice' AND ps.parentfield = 'payment_schedule'
+		LEFT JOIN `tabPayment Term` pt ON pt.name = ps.payment_term
 		INNER JOIN `tabCompany` company ON company.name = ple.company
 		WHERE ple.delinked = 0 AND ple.account_type = 'Receivable'
 			AND ple.party_type = 'Customer' AND ple.amount < 0
@@ -55,7 +58,7 @@ def execute(filters=None):
 			AND si.docstatus = 1 AND si.is_return = 0
 			{"AND " + " AND ".join(conditions) if conditions else ""}
 		GROUP BY si.name, si.customer_name, si.posting_date, si.base_grand_total,
-			si.due_date, ple.voucher_no, ple.posting_date, company.default_currency
+			ple.voucher_no, ple.posting_date, company.default_currency
 		ORDER BY si.posting_date, si.name, ple.posting_date, ple.voucher_no
 		""",
 		filters,
