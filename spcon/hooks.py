@@ -78,6 +78,7 @@ doctype_js = {
     "Delivery Note": "public/js/delivery_note.js",
     "Cost Center": "public/js/cost_center.js",
     "Material Request": "public/js/material_request.js",
+    "Leave Allocation": "public/js/leave_allocation.js",
 }
 
 doctype_list_js = {
@@ -258,6 +259,9 @@ doc_events = {
     "Leave Application": {
         "on_submit": "spcon.public.py.leave_application.set_leave_type_absent"
     },
+    "Leave Allocation": {
+        "validate": "spcon.public.py.leave_allocation.set_maximum_total_leaves"
+    },
     "Expense Claim": {
         "on_submit": "spcon.public.py.employee_advance.get_outstanding"
     },
@@ -352,6 +356,7 @@ doc_events = {
     # "Leave Application": {
     #     "before_save": "spcon.public.py.leave_application.validate_backdated_leave"
     # },
+    
     "Item": {
         "before_save": "spcon.public.py.item.validate_item"
     },
