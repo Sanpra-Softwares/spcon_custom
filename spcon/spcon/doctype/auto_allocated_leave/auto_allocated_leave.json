@@ -12,11 +12,7 @@
   "get_data",
   "section_break_ipkt",
   "presenty_setting",
-  "section_break_ersr",
-  "column_break_lnzg",
-  "allow_leave",
-  "column_break_wgwz",
-  "paid_leave"
+  "amended_from"
  ],
  "fields": [
   {
@@ -53,40 +49,29 @@
    "options": "Presenty setting"
   },
   {
-   "fieldname": "section_break_ersr",
-   "fieldtype": "Section Break"
-  },
-  {
-   "fieldname": "column_break_lnzg",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "allow_leave",
-   "fieldtype": "Float",
-   "label": "Allow Leave",
-   "precision": "2"
-  },
-  {
-   "fieldname": "column_break_wgwz",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "paid_leave",
-   "fieldtype": "Float",
-   "label": "Paid Leave",
-   "precision": "2"
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "Auto Allocated Leave",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
+ "is_submittable": 1,
  "links": [],
- "modified": "2026-12-10 16:25:11.595796",
+ "modified": "2027-01-01 12:39:41.508484",
  "modified_by": "Administrator",
  "module": "spcon",
  "name": "Auto Allocated Leave",
  "owner": "parshwa@sanpra.co.in",
  "permissions": [
   {
+   "amend": 1,
+   "cancel": 1,
    "create": 1,
    "delete": 1,
    "email": 1,
@@ -96,6 +81,7 @@
    "report": 1,
    "role": "System Manager",
    "share": 1,
+   "submit": 1,
    "write": 1
   }
  ],
