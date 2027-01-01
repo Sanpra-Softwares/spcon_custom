@@ -1,11 +1,74 @@
+# from erpnext.crm.doctype.lead.lead import Lead
+
+# class CustomLead(Lead):
+#     def set_status(self, update=False):
+#         # DO NOTHING → disable ERPNext logic
+#         pass
+#     # def set_status(self, update=False):
+#     #     return super().set_status(update=update)
+
+
 from erpnext.crm.doctype.lead.lead import Lead
+import frappe
+from frappe.utils import getdate, today
+
 
 class CustomLead(Lead):
+
     def set_status(self, update=False):
-        # DO NOTHING → disable ERPNext logic
+        # Existing logic unchanged
         pass
-    # def set_status(self, update=False):
-    #     return super().set_status(update=update)
+
+    def validate(self):
+        # Standard Buying Price List मधून Rate fetch
+        price_list = "Standard Buying"
+        current_date = getdate(today())
+
+        for row in self.get("custom_project_items") or []:
+
+            if not row.item_code:
+                continue
+
+            item_prices = frappe.get_all(
+                "Item Price",
+                filters={
+                    "item_code": row.item_code,
+                    "price_list": price_list,
+                    "buying": 1
+                },
+                fields=[
+                    "price_list_rate",
+                    "valid_from",
+                    "valid_upto"
+                ],
+                order_by="valid_from desc",
+                limit_page_length=100
+            )
+
+            for price in item_prices:
+
+                valid_from = (
+                    getdate(price.valid_from)
+                    if price.valid_from
+                    else None
+                )
+
+                valid_upto = (
+                    getdate(price.valid_upto)
+                    if price.valid_upto
+                    else None
+                )
+
+                # Price validity check
+                if valid_from and valid_from > current_date:
+                    continue
+
+                if valid_upto and valid_upto < current_date:
+                    continue
+
+                row.rate = price.price_list_rate* (row.total_qty or 1)
+                break
+
 
 
 import json
@@ -699,9 +762,6 @@ def sync_lead_incentive_sales(lead_name):
         if not handover_exists:
             return
 
-        # Handover व्यक्तीला निश्चित 50%
-        handover_weightage = 50.0
-
         # Handover सोडून बाकी सर्व व्यक्ती
         # Creator + Team Members
         other_rows = [
@@ -709,14 +769,49 @@ def sync_lead_incentive_sales(lead_name):
             if row["sales_person"] != handover_sales_person
         ]
 
-        remaining_weightage = 50.0
+        other_count = len(other_rows)
 
-        other_weightages = []
+        weightage_map = {}
 
-        if other_rows:
+        # ----------------------------------------------------
+        # Case 1: Creator + Handover फक्त 2 व्यक्ती
+        # Creator = 25%
+        # Handover = 75%
+        # ----------------------------------------------------
+
+        if other_count == 1:
+
+            weightage_map[
+                other_rows[0]["sales_person"]
+            ] = 25.0
+
+            weightage_map[
+                handover_sales_person
+            ] = 75.0
+
+        # ----------------------------------------------------
+        # Case 2: फक्त Handover Person
+        # Handover = 100%
+        # ----------------------------------------------------
+
+        elif other_count == 0:
+
+            weightage_map[
+                handover_sales_person
+            ] = 100.0
+
+        # ----------------------------------------------------
+        # Case 3: Creator + Team Members + Handover
+        # Handover = 50%
+        # Remaining 50% equally divide
+        # ----------------------------------------------------
+
+        else:
+
+            remaining_weightage = 50.0
 
             each_weightage = round(
-                remaining_weightage / len(other_rows),
+                remaining_weightage / other_count,
                 2
             )
 
@@ -727,20 +822,26 @@ def sync_lead_incentive_sales(lead_name):
 
             # Rounding Adjustment
             other_weightages[-1] = round(
-                remaining_weightage - sum(other_weightages[:-1]),
+                remaining_weightage
+                - sum(other_weightages[:-1]),
                 2
             )
 
-        # Weightage Map
-        weightage_map = {
-            handover_sales_person: handover_weightage
-        }
+            # Handover Fixed 50%
+            weightage_map[
+                handover_sales_person
+            ] = 50.0
 
-        for index, row in enumerate(other_rows):
+            # Remaining 50% divide
+            for index, row in enumerate(other_rows):
 
-            weightage_map[row["sales_person"]] = (
-                other_weightages[index]
-            )
+                weightage_map[
+                    row["sales_person"]
+                ] = other_weightages[index]
+
+        # ----------------------------------------------------
+        # Final Rows
+        # ----------------------------------------------------
 
         for row in sales_persons:
 
@@ -754,7 +855,10 @@ def sync_lead_incentive_sales(lead_name):
 
     else:
 
+        # ----------------------------------------------------
         # Handover नसल्यास जुनी Logic कायम
+        # ----------------------------------------------------
+
         has_weightage_creator = bool(
             lead_creator_sales_person
         )

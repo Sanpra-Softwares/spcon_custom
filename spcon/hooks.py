@@ -30,6 +30,7 @@ after_migrate = ["spcon.stock_report_setup.ensure_workspace_links"]
 # app_include_css = "/assets/spcon/css/spcon.css"
 # app_include_js = "/assets/spcon/js/spcon.js"
 app_include_js = [
+    "/assets/spcon/js/monthly_attendance_range.js",
     "/assets/spcon/js/hide_item_name.js",
     "/assets/spcon/js/hide_item_name_doctype.js",
         
@@ -212,6 +213,7 @@ has_permission = {
 # Override standard doctype classes
 
 override_doctype_class = {
+	"Report": "spcon.override.report.CustomReport",
     "Purchase Order": "spcon.override.purchase_order.CustomPurchaseOrder",
     "Customer": "spcon.override.customer.CustomCustomer",
     "Supplier": "spcon.override.supplier.CustomSupplier",
