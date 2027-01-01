@@ -5,6 +5,7 @@
 import frappe
 from frappe.model.document import Document
 from frappe.utils import getdate, flt, add_years
+from hrms.hr.doctype.leave_allocation.leave_allocation import get_carry_forwarded_leaves
 
 
 class AutoAllocatedLeave(Document):
@@ -69,6 +70,31 @@ def create_leave_allocations(doc):
                 f"Existing Allocation: {existing_allocation}"
             )
 
+        # Get Unused Leaves from Previous Allocation
+        unused_leaves = flt(
+            get_carry_forwarded_leaves(
+                employee.name,
+                "Allocated Leave",
+                allocation_from_date,
+                1
+            )
+        )
+
+        # Maximum Total Leaves = 45
+        maximum_total_leaves = 45
+
+        # Calculate Maximum New Leaves
+        maximum_new_leaves = max(
+            0,
+            maximum_total_leaves - unused_leaves
+        )
+
+        # Apply Maximum Leave Limit
+        new_leaves = min(
+            flt(row.allow_leave),
+            maximum_new_leaves
+        )
+
         # Create Leave Allocation
         leave_allocation = frappe.get_doc({
             "doctype": "Leave Allocation",
@@ -79,7 +105,7 @@ def create_leave_allocations(doc):
             "leave_type": "Allocated Leave",
             "from_date": allocation_from_date,
             "to_date": allocation_to_date,
-            "new_leaves_allocated": flt(row.allow_leave),
+            "new_leaves_allocated": new_leaves,
             "carry_forward": 1
         })
 
